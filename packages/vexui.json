@@ -1,0 +1,7 @@
+{
+  "name": "vexui",
+  "repo": "https://github.com/Nehonix-Team/VexUI",
+  "description": "Open-source pure-Go UI component library for GoVex built 100% with typed govex/styles — accessible buttons, inputs, searchable comboboxes, calendars, dialogs, toasts, and themes",
+  "author": "iDevo-ll",
+  "tags": ["ui", "components", "styles", "themes", "accessible"]
+}
