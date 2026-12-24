@@ -1,0 +1,37 @@
+name: Validate PR
+
+on:
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Enforce single new package manifest
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          ADDED=$(git diff --name-only --diff-filter=A "$BASE...HEAD")
+          ALL=$(git diff --name-only "$BASE...HEAD")
+          if [ "$ADDED" != "$ALL" ]; then
+            echo "PRs may only add new files under packages/<name>.json (no edits or deletions)."
+            exit 1
+          fi
+          COUNT=$(echo "$ADDED" | grep -c '^packages/[a-z0-9][a-z0-9-]*\.json$' || true)
+          TOTAL=$(echo "$ADDED" | wc -l)
+          if [ "$COUNT" -ne 1 ] || [ "$TOTAL" -ne 1 ]; then
+            echo "PR must add exactly one packages/<name>.json file. Got:"
+            echo "$ADDED"
+            exit 1
+          fi
+
+      - name: Validate all manifests
+        run: go run ./scripts/validate.go --packages packages

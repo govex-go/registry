@@ -1,0 +1,7 @@
+{
+  "name": "icons",
+  "repo": "https://github.com/govex-go/govex-icons",
+  "description": "2,199 Lucide SVG icon components for GoVex with automatic tree-shaking",
+  "author": "newoxanamerym",
+  "tags": ["icons", "svg", "lucide", "ui"]
+}
