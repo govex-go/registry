@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -15,21 +18,74 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24'
+          cache: false
 
-      - name: Enforce single new package manifest
+      - name: Enforce single package manifest & original creator ownership
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          BASE="origin/${{ github.base_ref }}"
-          ADDED=$(git diff --name-only --diff-filter=A "$BASE...HEAD")
-          ALL=$(git diff --name-only "$BASE...HEAD")
-          if [ "$ADDED" != "$ALL" ]; then
-            echo "PRs may only add new files under packages/<name>.json (no edits or deletions)."
+          set -euo pipefail
+          BASE="origin/${BASE_REF}"
+          DIFF_LINES=$(git diff --name-status "$BASE...HEAD")
+          if [ -z "$DIFF_LINES" ]; then
+            echo "error: PR contains no file changes."
             exit 1
           fi
-          COUNT=$(echo "$ADDED" | grep -c '^packages/[a-z0-9][a-z0-9-]*\.json$' || true)
-          TOTAL=$(echo "$ADDED" | wc -l)
-          if [ "$COUNT" -ne 1 ] || [ "$TOTAL" -ne 1 ]; then
-            echo "PR must add exactly one packages/<name>.json file. Got:"
-            echo "$ADDED"
+          TOTAL=$(printf '%s\n' "$DIFF_LINES" | wc -l | tr -d ' ')
+          if [ "$TOTAL" -ne 1 ]; then
+            echo "error: PR must touch exactly one packages/<name>.json file (got $TOTAL files):"
+            printf '%s\n' "$DIFF_LINES"
+            exit 1
+          fi
+
+          STATUS=$(printf '%s\n' "$DIFF_LINES" | awk '{print $1}')
+          FILE=$(printf '%s\n' "$DIFF_LINES" | awk '{print $2}')
+
+          if ! printf '%s\n' "$FILE" | grep -Eq '^packages/[a-z0-9][a-z0-9-]*\.json$'; then
+            echo "error: PR may only touch packages/<name>.json (got $FILE)."
+            exit 1
+          fi
+
+          PR_AUTHOR_LC=$(printf '%s' "$PR_AUTHOR" | tr '[:upper:]' '[:lower:]')
+
+          if [ "$STATUS" = "A" ]; then
+            DECLARED_AUTHOR=$(jq -r '.author // empty' "$FILE" | tr '[:upper:]' '[:lower:]')
+            if [ -z "$DECLARED_AUTHOR" ] || [ "$DECLARED_AUTHOR" != "$PR_AUTHOR_LC" ]; then
+              echo "error: manifest \"author\" (${DECLARED_AUTHOR:-<empty>}) must match PR author (@$PR_AUTHOR)."
+              exit 1
+            fi
+            echo "New package manifest $FILE added by @$PR_AUTHOR."
+          elif [ "$STATUS" = "M" ]; then
+            FIRST_SHA=$(git log --diff-filter=A --format='%H' "$BASE" -- "$FILE" | tail -n 1)
+            if [ -z "$FIRST_SHA" ]; then
+              echo "error: could not determine original commit creating $FILE."
+              exit 1
+            fi
+
+            CREATOR_LOGIN=$(gh api "repos/${REPO}/commits/${FIRST_SHA}" --jq '.author.login // empty' | tr '[:upper:]' '[:lower:]')
+            BASE_AUTHOR=$(git show "${BASE}:${FILE}" | jq -r '.author // empty' | tr '[:upper:]' '[:lower:]')
+            HEAD_AUTHOR=$(jq -r '.author // empty' "$FILE" | tr '[:upper:]' '[:lower:]')
+
+            OWNER="$CREATOR_LOGIN"
+            if [ -z "$OWNER" ]; then
+              OWNER="$BASE_AUTHOR"
+            fi
+
+            if [ -z "$OWNER" ] || [ "$PR_AUTHOR_LC" != "$OWNER" ]; then
+              echo "error: only the original creator (@${OWNER:-unknown}, commit ${FIRST_SHA}) may update $FILE (PR opened by @$PR_AUTHOR)."
+              exit 1
+            fi
+
+            if [ "$HEAD_AUTHOR" != "$BASE_AUTHOR" ] && [ "$HEAD_AUTHOR" != "$PR_AUTHOR_LC" ]; then
+              echo "error: modifying \"author\" to another user is not allowed."
+              exit 1
+            fi
+            echo "Update to $FILE verified: @$PR_AUTHOR matches original creator (@$OWNER, commit ${FIRST_SHA:0:7})."
+          else
+            echo "error: unsupported file operation '$STATUS' on $FILE (only adding a new package or updating your own package is allowed)."
             exit 1
           fi
 

@@ -34,5 +34,6 @@ Full repository URLs (`govex add github.com/owner/repo`) continue to work as bef
    - `homepage` *(optional)*: `https://` custom docs, landing page, or live demo URL opened when clicking your extension card on the GoVex Extensions page (defaults to `repo` when omitted).
    - `cover` *(optional)*: `https://` image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg`, `.avif` — 16:9 recommended) or short muted loop video (`.mp4`, `.webm`) displayed as the card cover on the GoVex Extensions page (defaults to the GoVex extension mascot cover when omitted).
    - `tags` *(optional)*: topic keywords (e.g. `"components"`, `"icons"`, `"charts"`, `"forms"`, `"tools"`).
-   - PRs may only add a single new `packages/<name>.json` file (modifying or removing existing packages requires maintainer review).
+   - `author` *(required)*: must match your GitHub username when opening the PR.
+   - PRs must touch a single `packages/<name>.json` file: either adding a new package, or updating a package whose initial creation commit was authored by the same GitHub account (deletions or edits by other users require maintainer intervention).
 3. Open a Pull Request. CI validates the manifest automatically, and once merged, `index.json` and `p/<name>.json` are published to GitHub Pages.
