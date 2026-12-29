@@ -19,14 +19,20 @@ Full repository URLs (`govex add github.com/owner/repo`) continue to work as bef
 {
   "name": "myui",
   "repo": "https://github.com/your-org/myui",
+  "homepage": "https://myui.example.com",
+  "cover": "https://myui.example.com/cover.webp",
   "description": "Short description of your GoVex extension",
   "author": "your-github-handle",
   "tags": ["ui", "components"]
 }
 ```
 
-2. Rules:
-   - `name` must match `^[a-z0-9][a-z0-9-]{1,31}$` and cannot be a reserved GoVex/stdlib name.
-   - `repo` must be an `https://` Git repository containing a valid `_mod.gox` with `pkg { name -> "...", entry -> "..." }`.
+2. Fields & rules:
+   - `name` *(required)*: must match `^[a-z0-9][a-z0-9-]{1,31}$` and cannot be a reserved GoVex/stdlib name.
+   - `repo` *(required)*: `https://` Git repository containing a valid `_mod.gox` with `pkg { name -> "...", entry -> "..." }`.
+   - `description` *(required)* & `author` *(required)*: concise summary and GitHub handle.
+   - `homepage` *(optional)*: `https://` custom docs, landing page, or live demo URL opened when clicking your extension card on the GoVex Extensions page (defaults to `repo` when omitted).
+   - `cover` *(optional)*: `https://` image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg`, `.avif` — 16:9 recommended) or short muted loop video (`.mp4`, `.webm`) displayed as the card cover on the GoVex Extensions page (defaults to the GoVex extension mascot cover when omitted).
+   - `tags` *(optional)*: topic keywords (e.g. `"components"`, `"icons"`, `"charts"`, `"forms"`, `"tools"`).
    - PRs may only add a single new `packages/<name>.json` file (modifying or removing existing packages requires maintainer review).
 3. Open a Pull Request. CI validates the manifest automatically, and once merged, `index.json` and `p/<name>.json` are published to GitHub Pages.

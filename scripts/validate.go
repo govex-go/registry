@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -14,6 +16,8 @@ import (
 type Manifest struct {
 	Name        string   `json:"name"`
 	Repo        string   `json:"repo"`
+	Homepage    string   `json:"homepage,omitempty"`
+	Cover       string   `json:"cover,omitempty"`
 	Description string   `json:"description"`
 	Author      string   `json:"author"`
 	Tags        []string `json:"tags,omitempty"`
@@ -31,6 +35,29 @@ var reservedNames = map[string]bool{
 	"router": true, "server": true, "flow": true, "std": true,
 	"fmt": true, "io": true, "os": true, "net": true, "http": true,
 	"strings": true, "bytes": true, "context": true, "time": true,
+}
+
+var allowedCoverExts = map[string]bool{
+	".png":  true,
+	".jpg":  true,
+	".jpeg": true,
+	".webp": true,
+	".gif":  true,
+	".svg":  true,
+	".avif": true,
+	".mp4":  true,
+	".webm": true,
+}
+
+func validateHTTPSURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+		return nil, fmt.Errorf("must be a valid https:// URL")
+	}
+	return u, nil
 }
 
 func main() {
@@ -71,8 +98,25 @@ func main() {
 			fatalf("%s: duplicate package %q", e.Name(), m.Name)
 		}
 		seen[m.Name] = true
-		if !strings.HasPrefix(m.Repo, "https://") {
-			fatalf("%s: repo %q must use https://", e.Name(), m.Repo)
+		if _, err := validateHTTPSURL(m.Repo); err != nil {
+			fatalf("%s: repo %q %v", e.Name(), m.Repo, err)
+		}
+		if strings.TrimSpace(m.Homepage) != "" {
+			if _, err := validateHTTPSURL(m.Homepage); err != nil {
+				fatalf("%s: homepage %q %v", e.Name(), m.Homepage, err)
+			}
+			m.Homepage = strings.TrimSpace(m.Homepage)
+		}
+		if strings.TrimSpace(m.Cover) != "" {
+			u, err := validateHTTPSURL(m.Cover)
+			if err != nil {
+				fatalf("%s: cover %q %v", e.Name(), m.Cover, err)
+			}
+			ext := strings.ToLower(path.Ext(u.Path))
+			if !allowedCoverExts[ext] {
+				fatalf("%s: cover %q must end with a supported image or video extension (.png, .jpg, .jpeg, .webp, .gif, .svg, .avif, .mp4, .webm)", e.Name(), m.Cover)
+			}
+			m.Cover = strings.TrimSpace(m.Cover)
 		}
 		if strings.TrimSpace(m.Description) == "" || strings.TrimSpace(m.Author) == "" {
 			fatalf("%s: description and author are required", e.Name())
