@@ -20,16 +20,15 @@ jobs:
           go-version: '1.24'
           cache: false
 
-      - name: Enforce single package manifest & original creator ownership
+      - name: Enforce package ownership & immutable supply-chain fields
+        id: check
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           BASE_REF: ${{ github.base_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
           BASE="origin/${BASE_REF}"
-          DIFF_LINES=$(git diff --name-status "$BASE...HEAD")
+          DIFF_LINES=$(git diff --name-status --no-renames "$BASE...HEAD")
           if [ -z "$DIFF_LINES" ]; then
             echo "error: PR contains no file changes."
             exit 1
@@ -49,45 +48,52 @@ jobs:
             exit 1
           fi
 
+          # Authenticated GitHub login of the PR opener (cannot be forged via git commit headers).
           PR_AUTHOR_LC=$(printf '%s' "$PR_AUTHOR" | tr '[:upper:]' '[:lower:]')
+          if [ -z "$PR_AUTHOR_LC" ]; then
+            echo "error: missing authenticated PR author."
+            exit 1
+          fi
 
           if [ "$STATUS" = "A" ]; then
             DECLARED_AUTHOR=$(jq -r '.author // empty' "$FILE" | tr '[:upper:]' '[:lower:]')
             if [ -z "$DECLARED_AUTHOR" ] || [ "$DECLARED_AUTHOR" != "$PR_AUTHOR_LC" ]; then
-              echo "error: manifest \"author\" (${DECLARED_AUTHOR:-<empty>}) must match PR author (@$PR_AUTHOR)."
+              echo "error: manifest \"author\" (${DECLARED_AUTHOR:-<empty>}) must match authenticated PR opener (@$PR_AUTHOR)."
               exit 1
             fi
-            echo "New package manifest $FILE added by @$PR_AUTHOR."
+            echo "New package manifest $FILE verified for @$PR_AUTHOR."
           elif [ "$STATUS" = "M" ]; then
-            FIRST_SHA=$(git log --diff-filter=A --format='%H' "$BASE" -- "$FILE" | tail -n 1)
-            if [ -z "$FIRST_SHA" ]; then
-              echo "error: could not determine original commit creating $FILE."
-              exit 1
-            fi
-
-            CREATOR_LOGIN=$(gh api "repos/${REPO}/commits/${FIRST_SHA}" --jq '.author.login // empty' | tr '[:upper:]' '[:lower:]')
-            BASE_AUTHOR=$(git show "${BASE}:${FILE}" | jq -r '.author // empty' | tr '[:upper:]' '[:lower:]')
+            BASE_JSON=$(git show "${BASE}:${FILE}")
+            BASE_AUTHOR=$(printf '%s\n' "$BASE_JSON" | jq -r '.author // empty' | tr '[:upper:]' '[:lower:]')
             HEAD_AUTHOR=$(jq -r '.author // empty' "$FILE" | tr '[:upper:]' '[:lower:]')
 
-            OWNER="$CREATOR_LOGIN"
-            if [ -z "$OWNER" ]; then
-              OWNER="$BASE_AUTHOR"
-            fi
-
-            if [ -z "$OWNER" ] || [ "$PR_AUTHOR_LC" != "$OWNER" ]; then
-              echo "error: only the original creator (@${OWNER:-unknown}, commit ${FIRST_SHA}) may update $FILE (PR opened by @$PR_AUTHOR)."
+            # 1. Ownership check strictly against the locked `author` recorded on main (not forgeable git author emails).
+            if [ -z "$BASE_AUTHOR" ] || [ "$PR_AUTHOR_LC" != "$BASE_AUTHOR" ]; then
+              echo "error: only the registered package owner (@${BASE_AUTHOR:-unknown}) may update $FILE (PR opened by @$PR_AUTHOR)."
               exit 1
             fi
 
-            if [ "$HEAD_AUTHOR" != "$BASE_AUTHOR" ] && [ "$HEAD_AUTHOR" != "$PR_AUTHOR_LC" ]; then
-              echo "error: modifying \"author\" to another user is not allowed."
+            # 2. `author` cannot be reassigned via automated PR.
+            if [ "$HEAD_AUTHOR" != "$BASE_AUTHOR" ]; then
+              echo "error: \"author\" is immutable in automated PRs (open an issue for ownership transfers)."
               exit 1
             fi
-            echo "Update to $FILE verified: @$PR_AUTHOR matches original creator (@$OWNER, commit ${FIRST_SHA:0:7})."
+
+            # 3. `repo` is immutable in automated PRs to prevent supply-chain repository swapping.
+            BASE_REPO=$(printf '%s\n' "$BASE_JSON" | jq -r '.repo // empty')
+            HEAD_REPO=$(jq -r '.repo // empty')
+            if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+              echo "error: \"repo\" is immutable once registered ($BASE_REPO -> $HEAD_REPO) to prevent supply-chain hijacking. Open an issue for maintainer review if you migrated repositories."
+              exit 1
+            fi
+
+            echo "Metadata update to $FILE verified for registered owner @$PR_AUTHOR (repo & author unchanged)."
           else
-            echo "error: unsupported file operation '$STATUS' on $FILE (only adding a new package or updating your own package is allowed)."
+            echo "error: unsupported file operation '$STATUS' on $FILE (only adding a new package or updating metadata on your own package is allowed)."
             exit 1
           fi
 
-      - name: Validate all manifests
-        run: go run ./scripts/validate.go --packages packages
+          echo "manifest_file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Validate manifests & remote _mod.gox
+        run: go run ./scripts/validate.go --packages packages --verify-repo "${{ steps.check.outputs.manifest_file }}"

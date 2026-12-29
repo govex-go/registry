@@ -34,6 +34,9 @@ Full repository URLs (`govex add github.com/owner/repo`) continue to work as bef
    - `homepage` *(optional)*: `https://` custom docs, landing page, or live demo URL opened when clicking your extension card on the GoVex Extensions page (defaults to `repo` when omitted).
    - `cover` *(optional)*: `https://` image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg`, `.avif` — 16:9 recommended) or short muted loop video (`.mp4`, `.webm`) displayed as the card cover on the GoVex Extensions page (defaults to the GoVex extension mascot cover when omitted).
    - `tags` *(optional)*: topic keywords (e.g. `"components"`, `"icons"`, `"charts"`, `"forms"`, `"tools"`).
-   - `author` *(required)*: must match your GitHub username when opening the PR.
-   - PRs must touch a single `packages/<name>.json` file: either adding a new package, or updating a package whose initial creation commit was authored by the same GitHub account (deletions or edits by other users require maintainer intervention).
+   - `author` *(required)*: must match the authenticated GitHub username opening the PR.
+   - **Security & ownership rules**:
+     - Each PR must touch a single `packages/<name>.json` file, and CI verifies that `repo` clones cleanly and declares `pkg { ... }` in its root `_mod.gox`.
+     - Only the registered `author` on `main` can open an update PR for `packages/<name>.json` (`description`, `homepage`, `cover`, `tags`).
+     - `repo` and `author` are **immutable** after initial registration to prevent supply-chain repository swapping (open an issue for maintainer review if a repository migrates).
 3. Open a Pull Request. CI validates the manifest automatically, and once merged, `index.json` and `p/<name>.json` are published to GitHub Pages.
